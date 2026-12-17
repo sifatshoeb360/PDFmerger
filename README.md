@@ -1,7 +1,7 @@
 # PDFmerger — GitHub Pages website
 
 A static multi-page browser app branded **PDFmerger**. The logo in the header of each tool page links back to `index.html`. `index.html` is the home page; the tools have dedicated pages:
-- `merger.html` — PDF/image/Office merger (double-click a page or press ⤢ to open the large preview)
+- `merger.html` — PDF/image/Office merger (double-click a page to open the large preview; Ctrl + mouse wheel zooms the document)
 - `passport-fitcard.html` — passport and fit-card matching
 
 Both pages use shared files under `assets/`. The OCR/PDF engines and Office renderer resources are loaded from the same shared asset folder only when their features need them; normal browser cache can reuse shared files across pages. The GitHub Pages version needs an internet connection to fetch these assets. The downloadable single-file version remains the offline option. Selected documents stay in the browser and are not uploaded.
