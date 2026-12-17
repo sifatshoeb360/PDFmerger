@@ -2,7 +2,7 @@
 
 ## Distribution formats
 - `PassPair_v2-Flow.html` is the single-file offline distribution. It works directly from disk and bundles its runtime resources.
-- `PassPair-v2-Flow-GitHub-Pages.zip` is a separate static-hosting edition: small HTML shell and scripts/styles in `assets/`; OCR and PDF-worker payloads load only when needed, and Office renderer payloads load only when an Office file is selected. GitHub Pages uses the browser cache for these separate assets. The hosted edition needs an internet connection to retrieve them; selected documents remain on-device.
+- `PDFmerger-GitHub-Pages.zip` is the professional multi-page static-hosting edition: `index.html` is a home page, `merger.html` and `passport-fitcard.html` are dedicated tool pages, and both reuse scripts/styles/engines in `assets/`. OCR/PDF-worker payloads load only when needed; Office renderer payloads load only when an Office file is selected. GitHub Pages/browser cache can reuse shared assets. The hosted edition needs internet to retrieve them; selected documents remain on-device.
 
 ## Free Merger
 - The merger shows a live source-file count and total page count in the add-files panel. Multi-page PDFs count as one source file; every page is counted separately. Adding more files, removing pages, or clearing the list refreshes the display.

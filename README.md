@@ -1,13 +1,18 @@
-# PassPair v2 Flow — GitHub Pages edition
+# PDFmerger — GitHub Pages website
 
-A static, browser-only passport + fit-card workflow and Free Merger. Selected documents are processed locally in the browser; this site does not upload them.
+A static multi-page browser app. `index.html` is the home page; the tools have dedicated pages:
+- `merger.html` — PDF/image/Office merger
+- `passport-fitcard.html` — passport and fit-card matching
 
-## Publish
-1. Create a **public** GitHub repository.
-2. Upload the contents of this folder to the repository root. Keep `index.html`, `assets/`, and the documentation together.
-3. Open **Settings → Pages**. Choose **Deploy from a branch**, `main`, and `/(root)`, then Save.
-4. Share the Pages URL shown by GitHub after deployment.
+Both pages use shared files under `assets/`. The OCR/PDF engines and Office renderer resources are loaded from the same shared asset folder only when their features need them; normal browser cache can reuse shared files across pages. The GitHub Pages version needs an internet connection to fetch these assets. The downloadable single-file version remains the offline option. Selected documents stay in the browser and are not uploaded.
 
-The app shell and small runtime scripts load first. OCR data, the PDF worker, and Office rendering resources are fetched from this same site only when their features are used, then cached by the browser. Use the single-file HTML distribution for fully offline use; the Pages edition needs an internet connection to load its assets.
+## Publish to GitHub Pages
+1. Create a **public** repository (for example, `pdfmerger`).
+2. Upload the contents of this folder to the repository root. Do not omit `assets/` or its subfolders.
+3. Commit the files.
+4. Open **Settings → Pages** and choose **Deploy from a branch → `main` → `/(root)` → Save**.
+5. Once deployment finishes, share the URL shown by GitHub. The home page links to both tools.
 
-Do not use this public repository for personal passport/visa documents. Those are selected in the browser and are not uploaded by the app, but all repository source files are public. See `PassPair-v2-Flow-Notes.md` and `OFFICE-LICENSES.md`.
+Keep `index.html`, `merger.html`, `passport-fitcard.html`, and the `assets/` folder together at the repository root. Do not place them inside an extra nested folder.
+
+See `PassPair-v2-Flow-Notes.md` and `OFFICE-LICENSES.md` for feature notes and notices. The code repository is public; never commit real passport, visa, or flight documents.
