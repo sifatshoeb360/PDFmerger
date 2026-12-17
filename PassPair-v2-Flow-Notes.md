@@ -2,9 +2,10 @@
 
 ## Distribution formats
 - `PassPair_v2-Flow.html` is the single-file offline distribution. It works directly from disk and bundles its runtime resources.
-- `PDFmerger-GitHub-Pages.zip` is the professional multi-page static-hosting edition: `index.html` is a home page, `merger.html` and `passport-fitcard.html` are dedicated tool pages, and both reuse scripts/styles/engines in `assets/`. OCR/PDF-worker payloads load only when needed; Office renderer payloads load only when an Office file is selected. GitHub Pages/browser cache can reuse shared assets. The hosted edition needs internet to retrieve them; selected documents remain on-device.
+- `PDFmerger-GitHub-Pages.zip` is the professional multi-page static-hosting edition branded PDFmerger: the clickable header wordmark returns to `index.html`, which is the home page; `merger.html` and `passport-fitcard.html` are dedicated tool pages. Both reuse scripts/styles/engines in `assets/`. OCR/PDF-worker payloads load only when needed; Office renderer payloads load only when an Office file is selected. GitHub Pages/browser cache can reuse shared assets. The hosted edition needs internet to retrieve them; selected documents remain on-device. SVG favicon and visible developer credit are included.
 
 ## Free Merger
+- Click the **⤢** control or double-click a page thumbnail to open a full-window, high-resolution preview. The viewer includes fit/zoom, previous/next page navigation, keyboard arrows, and Escape to close. The merged output and existing logo/favicon are unchanged.
 - The merger shows a live source-file count and total page count in the add-files panel. Multi-page PDFs count as one source file; every page is counted separately. Adding more files, removing pages, or clearing the list refreshes the display.
 - Supported inputs: PDF; JPG/JPEG, PNG, WebP, BMP, GIF; and modern Office formats DOCX, XLSX, PPTX.
 - Office files render locally in the browser into image-based PDF page previews, then merge with other PDF/image pages. The unchanged Office source file is embedded as an attachment in the output PDF so the editable original is retained.
@@ -12,6 +13,10 @@
 - Office previews are not native, searchable PDF text. Complex layout, formulas/charts, fonts, or unsupported OOXML features may render differently from Microsoft Office. Review the page thumbnails and output before relying on it; the attached source remains unchanged.
 - GIF uses the first browser-decoded frame. Original PDF pages are copied, not rasterized. Office rendering resources are bundled in the single HTML and loaded only when an Office file is selected; no network request is needed for conversion.
 - **Sandboxed-preview limitation:** Some embedded previews place this HTML in an opaque-origin sandbox that blocks the Office renderer's Web Worker. In that environment, Office conversion cannot run. Download the self-contained HTML and open it directly in current Chrome/Edge (not inside the sandboxed preview), then add the Office file again. The app detects the Worker error and shows this workaround; ordinary PDF/image merging remains available in the embedded preview.
+
+## OCR improvement
+- Name/father-name reading now checks broader regions across the upright passport spread, with grayscale and thresholded variants, rather than depending on a narrow fixed crop. A single unambiguous DOB/expiry read is now retained only when that MRZ field's check digit validates; conflicting reads still remain unconfirmed. The passport page shows capture guidance for a flat, upright, sharp, glare-free spread.
+- This improves coverage but does not guarantee correct OCR for blurred, skewed, low-resolution, or damaged scans. Review every flagged value against the source document.
 
 ## Flow and OCR safeguards
 - Retains the three-stage Passport + Fit card flow, Bangla/English UI, OCR/MRZ checks, and filename-based matching.
