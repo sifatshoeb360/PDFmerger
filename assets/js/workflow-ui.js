@@ -23,4 +23,13 @@
  // The existing engine status is surfaced with assistive-technology status semantics.
  const st=$('#st');if(st){st.setAttribute('role','status');st.setAttribute('aria-live','polite');st.setAttribute('aria-atomic','true')}
  const mg=$('#mgrid'), mgo=$('#mgo'), mclear=$('#mclear');if(mg&&mgo&&mclear){const sync=()=>{const has=mg.children.length>0;mgo.disabled=!has;mclear.disabled=!has};new MutationObserver(sync).observe(mg,{childList:true});sync()}
+ // Drag-and-drop file selection for both workflows. Dropped files populate the
+ // same native inputs, so the existing validation/processing buttons stay authoritative.
+ const fileZones=[['#dp','#fp'],['#df','#ff'],['.merge-upload','#mf']];
+ const accepts=(file,input)=>{const rules=(input.accept||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);if(!rules.length)return true;const name=file.name.toLowerCase(),type=(file.type||'').toLowerCase();return rules.some(rule=>rule.startsWith('.')?name.endsWith(rule):rule.endsWith('/*')?type.startsWith(rule.slice(0,-1)):type===rule)};
+ for(const [zoneSel,inputSel] of fileZones){const zone=$(zoneSel),input=$(inputSel);if(!zone||!input)continue;
+  for(const ev of ['dragenter','dragover'])zone.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();zone.classList.add('drag-over');if(e.dataTransfer)e.dataTransfer.dropEffect='copy'});
+  for(const ev of ['dragleave','dragend'])zone.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();if(ev==='dragend'||!zone.contains(e.relatedTarget))zone.classList.remove('drag-over')});
+  zone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();zone.classList.remove('drag-over');const dropped=[...(e.dataTransfer?.files||[])],good=dropped.filter(f=>accepts(f,input)),bad=dropped.length-good.length;if(!good.length){const status=input.id==='mf'?$('#mst'):$('#st');if(status)status.textContent=dropped.length?'Unsupported file type. Choose a supported file and try again.':'No files were dropped.';return}const dt=new DataTransfer();if(input.multiple)for(const f of input.files)dt.items.add(f);for(const f of good.slice(0,input.multiple?good.length:1))dt.items.add(f);input.files=dt.files;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));if(bad){const status=input.id==='mf'?$('#mst'):$('#st');if(status)status.textContent=`${good.length} supported file(s) selected; ${bad} unsupported file(s) skipped.`}})
+ }
 })();

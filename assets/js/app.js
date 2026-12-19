@@ -35,7 +35,7 @@ async function ocr(){if(W)return W;stage('starting OCR engine (first time takes 
 const MZ={tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',tessedit_pageseg_mode:'6'},TX={tessedit_char_whitelist:'',tessedit_pageseg_mode:'6'};
 async function pdfDoc(f){if(!f._pj){await initPdf();f._pj=await pdfjsLib.getDocument({data:(await f.arrayBuffer()).slice(0)}).promise}return f._pj}
 async function pdfCanvas(f,pg,sc){const page=await(await pdfDoc(f)).getPage(pg+1),v=page.getViewport({scale:sc}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
-const bmpOf=async p=>{if(p.kind==='pdf')return pdfCanvas(p.file,p.page,2.4);const b=await createImageBitmap(p.file),k=Math.min(1,1428/b.width),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close&&b.close();return c};
+const bmpOf=async(p,scale=2.4)=>{if(p.kind==='pdf')return pdfCanvas(p.file,p.page,scale);const b=await createImageBitmap(p.file),k=Math.min(1,1428/b.width),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close&&b.close();return c};
 function rotCanvas(src,r){const sw=r%180?src.height:src.width,sh=r%180?src.width:src.height,c=document.createElement('canvas');c.width=sw;c.height=sh;const x=c.getContext('2d');x.translate(sw/2,sh/2);x.rotate(r*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2);return c}
 const VARS=[['grayscale(1) contrast(1.4)',2],['grayscale(1)',1.5],['grayscale(1) contrast(2) brightness(1.1)',2.5]];
 function consensus(F){const r={...F[0]};for(const k of ['dob','exp']){const M=new Map();F.forEach(m=>{if(m[k]){const t=+m[k],e=M.get(t)||{n:0,c:false,d:m[k]};e.n++;e.c=e.c||m.comp;M.set(t,e)}});
@@ -188,21 +188,17 @@ $('#test').onclick=async()=>{const t0=Date.now();try{log('OCR self-test…');con
 // ---- free merger ----
 const M={pages:[],busy:false};const mlog=t=>{$('#mst').textContent=t};
 function thumbOf(src){const k=Math.min(1,300/Math.max(src.width,src.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(src.width*k));c.height=Math.max(1,Math.round(src.height*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
-async function mrzRot(src){const w=await ocr();await w.setParameters(MZ);
- for(const r of (src.width>src.height?[90,270,0,180]:[0,180,90,270])){const c=rotCanvas(src,r),sw=c.width,sh=c.height,ch=Math.round(sh*.34),k=Math.min(2,2200/sw),o=document.createElement('canvas');o.width=Math.round(sw*k);o.height=Math.round(ch*k);
-  const ox=o.getContext('2d');ox.filter='grayscale(1) contrast(1.4)';ox.drawImage(c,0,sh-ch,sw,ch,0,0,o.width,o.height);const {data}=await rec(w,o);if(parseMrz(data.text))return r}return null}
 async function addMergeFiles(){
  if(M.busy)return;M.busy=true;$('#madd').disabled=true;
  try{
-  const files=[...$('#mf').files],auto=$('#mauto').checked,np=[];
+  const files=[...$('#mf').files],np=[];
   if(!files.length){mlog('Choose files first.');return}
-  await initPdf();
   for(const f of files){
    const n=f.name;mlog('Reading '+n+'…');await tick();
    if(/\.pdf$/i.test(n)){
-    const d=await pdfDoc(f);for(let i=0;i<d.numPages;i++){const pg=await d.getPage(i+1),tc=await pg.getTextContent(),v=pg.getViewport({scale:1});np.push({kind:'pdf',file:f,name:n,page:i,w:v.width,h:v.height,text:tc.items.some(x=>x.str.trim()),rot:0})}
+    const d=await pdfDoc(f);for(let i=0;i<d.numPages;i++)np.push({kind:'pdf',file:f,name:n,page:i,rot:0})
    }else if(/\.(jpe?g|png|webp|bmp|gif)$/i.test(n)){
-    const bm=await createImageBitmap(f);np.push({kind:'img',file:f,name:n,page:0,w:bm.width,h:bm.height,text:false,rot:0,auto:/\.gif$/i.test(n)?'GIF: first frame only':''});bm.close&&bm.close()
+    const bm=await createImageBitmap(f),thumb=thumbOf(bm);np.push({kind:'img',file:f,name:n,page:0,rot:0,thumb,auto:/\.gif$/i.test(n)?'GIF: first frame only':''});bm.close&&bm.close()
    }else if(/\.(docx|xlsx|pptx)$/i.test(n)){
     const fmt=n.split('.').pop().toLowerCase();
     const converted=await window.ppOfficeToPdf(f,fmt,t=>mlog(t));
@@ -211,57 +207,51 @@ async function addMergeFiles(){
     const d=await pdfDoc(converted.file);
     for(let i=0;i<d.numPages;i++){
      const pg=await d.getPage(i+1),v=pg.getViewport({scale:1});
-     np.push({kind:'pdf',file:converted.file,name:n,page:i,w:v.width,h:v.height,text:true,rot:0,officeOriginal:f,officeLabel:converted.labels[i]||((fmt.toUpperCase())+' page '+(i+1)),officeType:fmt})
+     np.push({kind:'pdf',file:converted.file,name:n,page:i,rot:0,officeOriginal:f,officeLabel:converted.labels[i]||((fmt.toUpperCase())+' page '+(i+1)),officeType:fmt})
     }
    }else throw new Error('Unsupported file type: '+n+'. Use PDF, JPG/PNG/WebP/BMP/GIF or DOCX/XLSX/PPTX.');
   }
   let k=0;for(const p of np){
    mlog(`Preparing page ${++k}/${np.length}: ${p.name}`+(p.kind==='pdf'?' p'+(p.page+1):''));await tick();
-   const src=await bmpOf(p);p.thumb=thumbOf(src);
-   if(auto&&!p.text){let r=null;try{r=await mrzRot(src)}catch(e){mlog('Auto-rotate check unavailable: '+((e&&e.message)||e))}
-    if(r!=null){p.rot=r;p.auto=r?'MRZ verified · turned '+r+'°':'MRZ verified · upright'}
-    else{p.rot=0;p.auto=(p.w>p.h?'No MRZ · original landscape kept':'No MRZ · original orientation kept')}}
+   if(!p.thumb){const src=await bmpOf(p,.85);p.thumb=thumbOf(src)}
   }
   let pos=parseInt($('#mpos').value);if(isNaN(pos)||pos>M.pages.length||pos<0)pos=M.pages.length;
   M.pages.splice(pos,0,...np);$('#mf').value='';$('#mpos').value='';mrender();
   const officeN=new Set(np.filter(p=>p.officeOriginal).map(p=>p.officeOriginal)).size;
   mlog(`${M.pages.length} pages ready. Check order/rotation, then download.`+(officeN?` ${officeN} Office source file(s) will be attached unchanged.`:''));
- }catch(e){const msg=(e&&e.message)||String(e);mlog('Could not add files: '+(/opaque origin|sandboxed iframe|Worker error/i.test(msg)?'This preview blocks Office Web Workers. Download this HTML and open it directly in Chrome or Edge, then add the Office file again. Your files stay on this device.':msg))}
+ }catch(e){const msg=(e&&e.message)||String(e),blocked=/opaque origin|sandboxed iframe|Worker error/i.test(msg),tip=(location.protocol==='file:'||location.origin==='null')?'Open the downloaded offline HTML directly in Chrome or Edge.':'Open the deployed GitHub Pages URL directly in a browser tab; repository previews and embedded viewers can block Office Workers.';mlog('Could not add files: '+(blocked?'Office preview is blocked in this embedded/sandboxed view. '+tip+' Files stay on this device.':msg))}
  finally{M.busy=false;$('#madd').disabled=false}
 }
 let MZIndex=-1,MZCanvas=null,MZFit=1,MZScale=1,MZRender=0;function mzoomScale(){if(!MZCanvas)return;const stage=$('#mzoom-stage'),w=Math.max(100,stage.clientWidth-32),h=Math.max(100,stage.clientHeight-32);MZFit=Math.min(w/MZCanvas.width,h/MZCanvas.height,1);MZScale=Math.max(.5,Math.min(4,MZScale));MZCanvas.style.width=Math.round(MZCanvas.width*MZFit*MZScale)+'px';MZCanvas.style.height=Math.round(MZCanvas.height*MZFit*MZScale)+'px';$('#mzoom-level').textContent=Math.round(MZScale*100)+'%'}
 async function mzoom(i){if(i<0||i>=M.pages.length)return;const ticket=++MZRender;MZIndex=i;const modal=$('#mzoom'),stage=$('#mzoom-stage'),p=M.pages[i];modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';$('#mzoom-title').textContent=`Page ${i+1} of ${M.pages.length} · ${p.name}${p.kind==='pdf'?' · PDF page '+(p.page+1):''}`;stage.textContent='Rendering page preview…';$('#mzoom-level').textContent='';MZCanvas=null;MZScale=1;try{let c;if(p.kind==='img'){const b=await createImageBitmap(p.file);c=document.createElement('canvas');c.width=b.width;c.height=b.height;c.getContext('2d',{alpha:false}).drawImage(b,0,0);b.close&&b.close()}else c=await pdfCanvas(p.file,p.page,3);if(ticket!==MZRender)return;if(p.rot)c=rotCanvas(c,p.rot);MZCanvas=c;c.className='mzoom-image';stage.replaceChildren(c);await new Promise(r=>requestAnimationFrame(r));mzoomScale()}catch(e){stage.textContent='Could not render this page: '+((e&&e.message)||e)}}
 function mzoomClose(){MZRender++;const modal=$('#mzoom');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.body.style.overflow='';const stage=$('#mzoom-stage');if(stage)stage.replaceChildren();MZCanvas=null;MZIndex=-1}
-function mrender(){const g=$('#mgrid'),fileCount=new Set(M.pages.map(p=>p.officeOriginal||p.file)).size;$('#mcount').textContent=`${fileCount} file(s) · ${M.pages.length} page(s) in list`;g.innerHTML='';M.pages.forEach((p,i)=>{const d=document.createElement('div');d.className='pg';d.draggable=true;d.dataset.i=i;
-  const thumb=rotCanvas(p.thumb,p.rot);thumb.className='page-thumb';thumb.title='Double-click to enlarge';thumb.setAttribute('role','button');thumb.setAttribute('aria-label',`Open page ${i+1} larger`);thumb.tabIndex=0;d.appendChild(thumb);const l=document.createElement('div');l.innerHTML=`<b>${i+1}</b> ${H(p.name.slice(0,22))}${p.kind==='pdf'?' p'+(p.page+1):''}${p.officeLabel?'<br><small>'+H(p.officeLabel)+'</small>':''}${p.auto?'<br><small>'+H(p.auto)+'</small>':''}<br><span class=b><button data-mr="${i}" title="rotate 90° clockwise">⟳</button> <button data-ml="${i}" title="move earlier">◀</button> <button data-mn="${i}" title="move later">▶</button> <button data-md="${i}" title="remove">✕</button></span>`;d.appendChild(l);g.appendChild(d)});removeLegacyPreviewButtons(g)}
+function mrender(){const g=$('#mgrid'),fileCount=new Set(M.pages.map(p=>p.officeOriginal||p.file)).size,selected=M.pages.filter(p=>p.selected).length;$('#mcount').textContent=`${fileCount} file(s) · ${M.pages.length} page(s) in list`;$('#msel-count .selection-count').textContent=`${selected} selected`;$('#msel-all').disabled=!M.pages.length||selected===M.pages.length;$('#msel-none').disabled=!selected;$('#mrot-sel').disabled=!selected;$('#mdel-sel').disabled=!selected;$('#mgo').textContent=selected?`Download ${selected} selected page(s) · নির্বাচিত পৃষ্ঠা PDF করুন`:'Download merged PDF · PDF নামান';g.innerHTML='';M.pages.forEach((p,i)=>{const d=document.createElement('div');d.className='pg'+(p.selected?' selected':'');d.draggable=true;d.dataset.i=i;const pick=document.createElement('label');pick.className='pg-pick';pick.innerHTML=`<input type=checkbox data-mselect="${i}" ${p.selected?'checked':''}><span>Select</span>`;d.appendChild(pick);const thumb=rotCanvas(p.thumb,p.rot);thumb.className='page-thumb';thumb.title='Double-click to enlarge';thumb.setAttribute('role','button');thumb.setAttribute('aria-label',`Open page ${i+1} larger`);thumb.tabIndex=0;d.appendChild(thumb);const l=document.createElement('div');l.innerHTML=`<b>${i+1}</b> ${H(p.name.slice(0,22))}${p.kind==='pdf'?' p'+(p.page+1):''}${p.officeLabel?'<br><small>'+H(p.officeLabel)+'</small>':''}${p.auto?'<br><small>'+H(p.auto)+'</small>':''}`;d.appendChild(l);g.appendChild(d)});removeLegacyPreviewButtons(g)}
 function removeLegacyPreviewButtons(root){root.querySelectorAll('.pg button').forEach(b=>{const glyph=(b.textContent||'').trim(),meta=((b.title||'')+' '+(b.getAttribute('aria-label')||'')).toLowerCase();if(b.hasAttribute('data-mzoom')||/^[⤢⛶↗]$/u.test(glyph)||/(full.?screen|zoom|enlarge|preview)/.test(meta))b.remove()})}
-document.addEventListener('click',e=>{const t=e.target,mv=(i,j)=>{if(j<0||j>=M.pages.length)return;const[x]=M.pages.splice(i,1);M.pages.splice(j,0,x);mrender()};
+document.addEventListener('click',e=>{const t=e.target,mv=(i,j)=>{if(j<0||j>=M.pages.length)return;const[x]=M.pages.splice(i,1);M.pages.splice(j,0,x);mrender()};const sel=t.closest&&t.closest('[data-mselect]');if(sel){M.pages[+sel.dataset.mselect].selected=sel.checked;mrender();return}
+ if(t.id==='msel-all'){M.pages.forEach(p=>p.selected=true);mrender();return}if(t.id==='msel-none'){M.pages.forEach(p=>p.selected=false);mrender();return}if(t.id==='mrot-sel'){const a=M.pages.filter(p=>p.selected);a.forEach(p=>{p.rot=((p.rot||0)+90)%360;p.auto=''});mrender();return}if(t.id==='mdel-sel'){const n=M.pages.filter(p=>p.selected).length;if(n&&confirm(`Delete ${n} selected page(s) from the merge list?`)){M.pages=M.pages.filter(p=>!p.selected);mrender()}return}
  if(t.id==='mzoom-close'||t.id==='mzoom'){mzoomClose();return}if(t.id==='mzoom-prev'){mzoom(MZIndex-1);return}if(t.id==='mzoom-next'){mzoom(MZIndex+1);return}if(t.id==='mzoom-plus'){MZScale=Math.min(4,MZScale*1.25);mzoomScale();return}if(t.id==='mzoom-minus'){MZScale=Math.max(.5,MZScale/1.25);mzoomScale();return}if(t.id==='mzoom-fit'){MZScale=1;mzoomScale();return}
- if(t.dataset.mr!==undefined){const p=M.pages[+t.dataset.mr];p.rot=(p.rot+90)%360;p.auto='';mrender()}
- if(t.dataset.ml!==undefined)mv(+t.dataset.ml,+t.dataset.ml-1);if(t.dataset.mn!==undefined)mv(+t.dataset.mn,+t.dataset.mn+1);
- if(t.dataset.md!==undefined){M.pages.splice(+t.dataset.md,1);mrender()}
  if(t.id==='madd')addMergeFiles();if(t.id==='mgo')mbuild();if(t.id==='mclear'){M.pages=[];mrender();mlog('Cleared.')}
  if(t.id==='tA'||t.id==='tB'){const a=t.id==='tA';$('#tabA').style.display=a?'':'none';$('#tabB').style.display=a?'none':'';$('#tA').classList.toggle('on',a);$('#tB').classList.toggle('on',!a)}});
 let MD=null;document.addEventListener('dblclick',e=>{const d=e.target.closest&&e.target.closest('.merge-grid .pg');if(d&&!e.target.closest('button'))mzoom(+d.dataset.i)});document.addEventListener('wheel',e=>{if(!e.ctrlKey||!e.target.closest?.('#mzoom-stage')||!$('#mzoom')?.classList.contains('open'))return;e.preventDefault();MZScale=Math.max(.5,Math.min(4,MZScale*Math.exp(-e.deltaY*.002)));mzoomScale()},{passive:false});document.addEventListener('keydown',e=>{if(e.target.classList?.contains('page-thumb')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const d=e.target.closest('.pg');if(d)mzoom(+d.dataset.i);return}if(!$('#mzoom')?.classList.contains('open'))return;if(e.key==='Escape'){mzoomClose();return}if(e.key==='ArrowLeft')mzoom(MZIndex-1);if(e.key==='ArrowRight')mzoom(MZIndex+1)});window.addEventListener('resize',()=>{if(MZCanvas&&$('#mzoom')?.classList.contains('open'))mzoomScale()});
-document.addEventListener('dragstart',e=>{const d=e.target.closest&&e.target.closest('.pg');if(d){MD=+d.dataset.i;e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragstart',e=>{const d=e.target.closest&&e.target.closest('.pg');if(d){const i=+d.dataset.i;MD=M.pages[i].selected?M.pages.map((p,j)=>p.selected?j:-1).filter(j=>j>=0):[i];e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',String(i))}catch(_){}}});
 document.addEventListener('dragover',e=>{const d=e.target.closest&&e.target.closest('.pg');if(d&&MD!=null){e.preventDefault();document.querySelectorAll('.pg.over').forEach(x=>x.classList.remove('over'));d.classList.add('over')}});
-document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('.pg');if(d&&MD!=null){e.preventDefault();const j=+d.dataset.i,[x]=M.pages.splice(MD,1);M.pages.splice(j,0,x);MD=null;mrender()}});
+document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('.pg');if(d&&MD!=null){e.preventDefault();const target=+d.dataset.i,ids=[...MD],set=new Set(ids);if(set.has(target)){MD=null;document.querySelectorAll('.pg.over').forEach(x=>x.classList.remove('over'));return}const moving=ids.map(i=>M.pages[i]),at=Math.max(0,target-ids.filter(i=>i<target).length);M.pages=M.pages.filter((_,i)=>!set.has(i));M.pages.splice(Math.min(at,M.pages.length),0,...moving);MD=null;mrender()}});
 document.addEventListener('dragend',()=>{MD=null;document.querySelectorAll('.pg.over').forEach(x=>x.classList.remove('over'))});
 
 async function mbuild(){
  if(!M.pages.length){mlog('Nothing to merge.');return}
- const b=$('#mgo');b.disabled=true;
+ const pages=M.pages.some(p=>p.selected)?M.pages.filter(p=>p.selected):M.pages,b=$('#mgo');b.disabled=true;
  try{
   const out=await PDFLib.PDFDocument.create();let n=0;
-  for(const p of M.pages){mlog(`Merging ${++n}/${M.pages.length}…`);await tick();
+  for(const p of pages){mlog(`Merging ${++n}/${pages.length}…`);await tick();
    if(p.kind==='pdf'){const d=await srcDoc(p.file);const[pg]=await out.copyPages(d,[p.page]);if(p.rot)pg.setRotation(PDFLib.degrees((pg.getRotation().angle+p.rot)%360));out.addPage(pg)}
    else await addImg(out,{file:p.file,name:p.name,rot:p.rot})
   }
-  const originals=[...new Set(M.pages.map(p=>p.officeOriginal).filter(Boolean))];
+  const originals=[...new Set(pages.map(p=>p.officeOriginal).filter(Boolean))];
   for(let i=0;i<originals.length;i++){const f=originals[i];mlog(`Attaching original Office file ${i+1}/${originals.length}…`);await tick();const ext=f.name.split('.').pop().toLowerCase(),mime={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[ext]||'application/octet-stream';await out.attach(new Uint8Array(await f.arrayBuffer()),f.name,{mimeType:mime,description:'Unchanged original Office source; included with locally rendered PDF pages.'})}
   const bytes=await out.save(),chk=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;
-  mlog(chk.numPages===M.pages.length?`✔ ${chk.numPages} pages merged${originals.length?` · ${originals.length} unchanged Office original(s) attached`:''}.`:`⚠ page count ${chk.numPages} ≠ ${M.pages.length}`);
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download='merged.pdf';a.click()
+  mlog(chk.numPages===pages.length?`✔ ${chk.numPages} page(s) merged${M.pages.some(p=>p.selected)?' from selection':''}${originals.length?` · ${originals.length} unchanged Office original(s) attached`:''}.`:`⚠ page count ${chk.numPages} ≠ ${pages.length}`);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=M.pages.some(p=>p.selected)?'merged-selected-pages.pdf':'merged.pdf';a.click()
  }catch(e){mlog('Merge error: '+((e&&e.message)||String(e)))}finally{b.disabled=false}
 }
 function rowClick(t){const d=t.dataset;
