@@ -1,6 +1,6 @@
 
 (()=>{
- const rawCache=new Map(),urls={};let officeImport=null;
+ const rawCache=new Map(),urls={};let officeImport=null;const qualityBoost=pages=>pages<=24?2:pages<=80?1.5:1.2;
  const bytes=async id=>{if(rawCache.has(id))return rawCache.get(id);if(!('DecompressionStream'in window))throw Error('Office conversion needs an up-to-date Chrome or Edge browser with gzip decompression support.');const r=await fetch(new URL('assets/office/'+id+'.gz',document.baseURI));if(!r.ok)throw Error('Could not load Office component '+id+' ('+r.status+').');const packed=new Uint8Array(await r.arrayBuffer());const out=new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());rawCache.set(id,out);return out};
  const makeUrl=async(id,mime)=>{if(urls[id])return urls[id];urls[id]=URL.createObjectURL(new Blob([await bytes(id)],{type:mime}));return urls[id]};
  async function loadOffice(){if(officeImport)return officeImport;officeImport=(async()=>{
@@ -18,17 +18,17 @@
   const opts={mode:'main',wasmUrl:window['__PP_OFFICE_WASM_'+fmt.toUpperCase()+'_URL'],workerTimeoutMs:120000,resourceLimits:{maxArchiveEntryBytes:32*1024*1024,maxTotalInflatedBytes:128*1024*1024,maxArchiveEntries:4096},xlsxWorksheetLimits:{maxRows:20000,maxCells:250000,maxOwnedUtf8Bytes:16*1024*1024,maxJsonBytes:64*1024*1024}};
   try{
    if(fmt==='docx'){
-    onProgress('Reading Word document locally…');engine=await lib.DocxDocument.load(buf,opts);await engine.waitUntilLayoutComplete();const count=engine.pageCount;if(!count)throw Error('Word document produced no pages.');if(count>250)throw Error('This DOCX has '+count+' pages. The browser safety limit is 250 pages per source file.');
-    for(let i=0;i<count;i++){onProgress(`Rendering Word page ${i+1}/${count}…`);await new Promise(r=>setTimeout(r,0));const sz=engine.pageSize(i),bm=await engine.renderPageToBitmap(i,{width:1200,dpr:1});await imagePage(pdf,bm,sz.widthPt,sz.heightPt);labels.push('Word · page '+(i+1));pages++}
+    onProgress('Reading Word document locally…');engine=await lib.DocxDocument.load(buf,opts);await engine.waitUntilLayoutComplete();const count=engine.pageCount;if(!count)throw Error('Word document produced no pages.');if(count>250)throw Error('This DOCX has '+count+' pages. The browser safety limit is 250 pages per source file.');const q=qualityBoost(count);
+    for(let i=0;i<count;i++){onProgress(`Rendering Word page ${i+1}/${count} at high quality…`);await new Promise(r=>setTimeout(r,0));const sz=engine.pageSize(i),bm=await engine.renderPageToBitmap(i,{width:Math.round(1200*q),dpr:1});await imagePage(pdf,bm,sz.widthPt,sz.heightPt);labels.push('Word · page '+(i+1));pages++}
    }else if(fmt==='pptx'){
-    onProgress('Reading PowerPoint deck locally…');engine=await lib.PptxPresentation.load(buf,opts);const count=engine.slideCount;if(!count)throw Error('PowerPoint deck produced no slides.');if(count>250)throw Error('This PPTX has '+count+' slides. The browser safety limit is 250 pages per source file.');
-    for(let i=0;i<count;i++){onProgress(`Rendering PowerPoint slide ${i+1}/${count}…`);await new Promise(r=>setTimeout(r,0));const bm=await engine.renderSlideToBitmap(i,{width:1200,dpr:1});const w=720,h=w*bm.height/bm.width;await imagePage(pdf,bm,w,h);labels.push('PowerPoint · slide '+(i+1));pages++}
+    onProgress('Reading PowerPoint deck locally…');engine=await lib.PptxPresentation.load(buf,opts);const count=engine.slideCount;if(!count)throw Error('PowerPoint deck produced no slides.');if(count>250)throw Error('This PPTX has '+count+' slides. The browser safety limit is 250 pages per source file.');const q=qualityBoost(count);
+    for(let i=0;i<count;i++){onProgress(`Rendering PowerPoint slide ${i+1}/${count} at high quality…`);await new Promise(r=>setTimeout(r,0));const bm=await engine.renderSlideToBitmap(i,{width:Math.round(1200*q),dpr:1});const w=720,h=w*bm.height/bm.width;await imagePage(pdf,bm,w,h);labels.push('PowerPoint · slide '+(i+1));pages++}
    }else{
     onProgress('Reading all Excel worksheets locally…');engine=await lib.XlsxWorkbook.load(buf,opts);const count=engine.sheetCount;if(!count)throw Error('Excel workbook contains no worksheets.');
     const plans=[];let total=0;
     for(let i=0;i<count;i++){const ws=await engine.getWorksheet(i);const rows=Math.max(1,...ws.rows.map(r=>(r.index||0)+1)),cols=Math.max(1,...ws.rows.flatMap(r=>r.cells.map(c=>(c.col||0)+1)));const n=Math.ceil(rows/16)*Math.ceil(cols/6);total+=n;plans.push({i,name:ws.name||`Sheet ${i+1}`,rows,cols})}
-    if(total>250)throw Error('This workbook needs '+total+' preview pages. The browser safety limit is 250 pages per Office file; reduce/split it or convert to PDF first.');
-    let done=0;for(const sh of plans){for(let r=0;r<sh.rows;r+=16){for(let c=0;c<sh.cols;c+=6){done++;onProgress(`Rendering Excel sheet ${sh.name} · block ${done}/${total}…`);await new Promise(r=>setTimeout(r,0));const rr=Math.min(16,sh.rows-r),cc=Math.min(6,sh.cols-c),bm=await engine.renderViewportToBitmap(sh.i,{row:r,col:c,rows:rr,cols:cc},{width:1200,height:1600,cellScale:2});await imagePage(pdf,bm,842,595,true);labels.push(`Excel · ${sh.name} · rows ${r+1}–${r+rr}, columns ${c+1}–${c+cc}`);pages++}}}
+    if(total>250)throw Error('This workbook needs '+total+' preview pages. The browser safety limit is 250 pages per Office file; reduce/split it or convert to PDF first.');const q=qualityBoost(total);
+    let done=0;for(const sh of plans){for(let r=0;r<sh.rows;r+=16){for(let c=0;c<sh.cols;c+=6){done++;onProgress(`Rendering Excel sheet ${sh.name} · block ${done}/${total} at high quality…`);await new Promise(r=>setTimeout(r,0));const rr=Math.min(16,sh.rows-r),cc=Math.min(6,sh.cols-c),bm=await engine.renderViewportToBitmap(sh.i,{row:r,col:c,rows:rr,cols:cc},{width:Math.round(1200*q),height:Math.round(1600*q),cellScale:2});await imagePage(pdf,bm,842,595,true);labels.push(`Excel · ${sh.name} · rows ${r+1}–${r+rr}, columns ${c+1}–${c+cc}`);pages++}}}
    }
    if(pages!==labels.length||!pages)throw Error('Office conversion did not produce a complete page list.');
    onProgress('Preparing PDF pages…');const bytesOut=await pdf.save(),base=file.name.replace(/\.[^.]+$/,'');const outFile=new File([bytesOut],base+'-pages.pdf',{type:'application/pdf'});
